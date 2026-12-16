@@ -1,32 +1,49 @@
 #include "node_evaluation.hpp"
+#include "msvc_x64_layout.hpp"
 
 #include <cerrno>
 #include <cstdlib>
+#include <type_traits>
 #include <utility>
 
 namespace vola {
 namespace {
 
-// FUN_180016370 indexes the row keys and columns before reading the keyed row.
+template <typename Table>
+auto find_table_cell(Table& table, std::uint64_t row_index, std::uint64_t column_index)
+    -> std::conditional_t<std::is_const_v<Table>, const double*, double*>
+{
+    if (row_index >= table.row_keys.size() || column_index >= table.column_count) {
+        return nullptr;
+    }
+    const auto row = table.rows_by_key.find(table.row_keys[static_cast<std::size_t>(row_index)]);
+    if (row == table.rows_by_key.end() || column_index >= row->second.size()) {
+        return nullptr;
+    }
+    return &row->second[static_cast<std::size_t>(column_index)];
+}
+
+// FUN_180016370 reads a cell from the same keyed rows as the writer.
 double read_table_value(const TableValues* table, std::int32_t row_index,
                         std::int32_t column_index)
 {
     if (table == nullptr || row_index < 0 || column_index < 0) {
         return detail::missing_value();
     }
-    const auto row = static_cast<std::size_t>(row_index);
-    const auto column = static_cast<std::size_t>(column_index);
-    if (row >= table->row_keys.size() || column >= table->column_count) {
-        return detail::missing_value();
-    }
-    const auto values = table->rows_by_key.find(table->row_keys[row]);
-    if (values == table->rows_by_key.end() || column >= values->second.size()) {
-        return detail::missing_value();
-    }
-    return values->second[column];
+    const auto* cell = find_table_cell(*table, static_cast<std::uint64_t>(row_index),
+                                      static_cast<std::uint64_t>(column_index));
+    return cell != nullptr ? *cell : detail::missing_value();
 }
 
 }  // namespace
+
+void write_table_value(TableValues& table, std::uint64_t row_index,
+                       std::uint64_t column_index, double value)
+{
+    if (auto* cell = find_table_cell(table, row_index, column_index)) {
+        *cell = value;
+    }
+}
 
 // FUN_18003f990 appends the message, the line separator, and the signed line.
 void detail::append_diagnostic(std::string* diagnostics, std::string_view message,

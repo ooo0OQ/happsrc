@@ -39,25 +39,33 @@ enum class ExpressionOperator : std::int32_t {
 struct EvaluationNode;
 struct EndOfExpression {};
 // Referenced nodes are owned by the caller or the surrounding parse tree.
+// The DLL token layout is msvc_x64::ExpressionToken in msvc_x64_layout.hpp.
 using ExpressionToken = std::variant<ExpressionOperator, double,
                                      std::weak_ptr<EvaluationNode>, EndOfExpression>;
 
+// Source-level model. The byte offsets refer to msvc_x64::EvaluationNode.
 struct EvaluationNode : SymbolNode {
-    NodeKind kind = NodeKind::number;
-    double number = 0;
-    std::int32_t symbol_id = -1;
-    std::int32_t column_index = -1;
-    std::int32_t source_line = 0;
-    std::string text;
-    std::vector<ExpressionToken> tokens;
+    NodeKind kind = NodeKind::number;      // +0x20
+    double number = 0;                     // +0x18
+    std::int32_t symbol_id = -1;           // +0xc8
+    std::int32_t column_index = -1;        // +0xcc
+    std::int32_t source_line = 0;           // +0x11c
+    std::string text;                      // +0xa8
+    std::vector<ExpressionToken> tokens;   // +0x58
 };
 
+// Source-level model. The byte offsets refer to msvc_x64::TableValues.
 struct TableValues {
-    std::size_t column_count = 0;
-    std::vector<std::uint64_t> row_keys;
-    std::unordered_map<std::uint64_t, std::vector<double>> rows_by_key;
+    std::size_t column_count = 0;  // Derived from the column ID vector at +0x28
+    std::vector<std::uint64_t> row_keys;                                // +0x10
+    std::unordered_map<std::uint64_t, std::vector<double>> rows_by_key;  // +0x40
 };
 
+// FUN_180016480 writes an existing cell. Out-of-range and missing cells are ignored.
+void write_table_value(TableValues& table, std::uint64_t row_index,
+                       std::uint64_t column_index, double value);
+
+// Caller-supplied values for DLL globals. These have no context offsets.
 struct EvaluationRules {
     // DAT_18011c0e0 overrides the rank of an operator. Absent entries use its code.
     std::unordered_map<ExpressionOperator, std::int32_t> operator_precedence{};
@@ -65,11 +73,12 @@ struct EvaluationRules {
     std::string error_line_separator = "ErrLine.";
 };
 
+// Source-level model. The DLL context layout is in msvc_x64_layout.hpp.
 struct EvaluationContext {
-    SymbolContext symbols;
-    const SymbolHandlers& global_handlers;
-    std::map<std::int32_t, double> numeric_overrides{};
-    EvaluationRules rules{};
+    SymbolContext symbols;                            // DLL fields at +0x00 and +0x10
+    const SymbolHandlers& global_handlers;            // DAT_18011ce10
+    std::map<std::int32_t, double> numeric_overrides{}; // DLL map at +0x40
+    EvaluationRules rules{};                         // DLL globals
 };
 
 // FUN_1800946e0 evaluates a parsed node and returns the original status code.

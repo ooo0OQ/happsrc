@@ -12,7 +12,7 @@
 namespace vola {
 
 struct SymbolNode {
-    std::string name;
+    std::string name;  // DLL EvaluationNode +0xf8
 };
 
 struct TableValues;
@@ -37,15 +37,17 @@ struct Fnv1aStringHash {
     std::size_t operator()(std::string_view name) const noexcept;
 };
 
+// Source-level model. The byte offsets refer to msvc_x64::SymbolEnvironment.
 struct SymbolEnvironment {
-    SymbolHandlers local_handlers;
-    std::unordered_set<std::string, Fnv1aStringHash> referenced_globals;
-    const TableValues* table = nullptr;
+    SymbolHandlers local_handlers;                                    // +0x0e8
+    std::unordered_set<std::string, Fnv1aStringHash> referenced_globals; // +0x1d0
+    const TableValues* table = nullptr;                                // +0x008
 };
 
+// Source-level fields of msvc_x64::EvaluationContext used by the dispatcher.
 struct SymbolContext {
-    std::weak_ptr<void> owner;
-    SymbolEnvironment* environment;
+    std::weak_ptr<void> owner;         // +0x00 object, +0x08 control block
+    SymbolEnvironment* environment;  // +0x10
 };
 
 // Source-level equivalent of FUN_1800904b0. The caller supplies the global
